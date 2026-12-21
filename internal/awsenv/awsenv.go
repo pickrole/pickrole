@@ -19,6 +19,7 @@ const (
 	SSO          = "SSO"
 	SSOOIDC      = "SSO_OIDC"
 	CodeArtifact = "CODEARTIFACT"
+	ECR          = "ECR"
 )
 
 // Endpoint returns AWS_ENDPOINT_URL_<service>, falling back to

@@ -15,12 +15,12 @@ flowchart LR
     Main["main.go<br/>Wails: window, dialogs, clipboard"]
     App["internal/app<br/>Service (UI methods)"]
     SSO["internal/sso"]
-    CA["internal/codeartifact"]
+    CA["internal/codeartifact<br/>internal/ecr"]
     Files["internal/awsfiles<br/>internal/maven"]
     Cfg["internal/config<br/>internal/store"]
     Env["internal/awsenv<br/>endpoint and proxy"]
   end
-  AWS[("AWS<br/>SSO OIDC, SSO portal,<br/>CodeArtifact")]
+  AWS[("AWS<br/>SSO OIDC, SSO portal,<br/>CodeArtifact, ECR")]
   Disk[("~/.aws/credentials<br/>~/.aws/sso/cache<br/>~/.m2/settings.xml<br/>PickRole config")]
 
   UI -- "window.go.app.Service" --> App
@@ -36,6 +36,7 @@ flowchart LR
 | `internal/app` | `Service`: every method the UI calls. **Doesn't import Wails**, so it runs and is tested anywhere ([ADR 0008](adr/0008-backend-independent-of-wails.md)). |
 | `internal/sso` | Device-code sign-in, renewal with the refresh token, accounts and roles (in parallel), role credentials. |
 | `internal/codeartifact` | `GetAuthorizationToken`. `AccessDenied` becomes `ErrNoAccess`: not an error for the user, just "no CodeArtifact". |
+| `internal/ecr` | `GetAuthorizationToken` for ECR and the `docker`/`podman`/`helm` login with the password on stdin ([ADR 0029](adr/0029-ecr-login.md)). Fixed `ecr.*` error codes; the password is never stored. |
 | `internal/awsfiles` | Edits one section of `~/.aws/credentials`, keeping the rest ([ADR 0005](adr/0005-surgical-file-edits.md)). |
 | `internal/maven` | Edits the configured `<server>` entries of `settings.xml` as text, keeping its formatting; `.pickrole.bak` backup. Detects which entries need the CodeArtifact token ([ADR 0022](adr/0022-several-maven-servers.md)). |
 | `internal/config` | PickRole's `config.json`, validation, production-account pattern, `sso-session` detection in `~/.aws/config`. |
@@ -116,6 +117,7 @@ sequenceDiagram
   App->>App: writes [default] or [account.role] to ~/.aws/credentials
   opt CodeArtifact enabled
     App->>CA: GetAuthorizationToken (with the role credentials)
+    Note over App,CA: ECR, when enabled, does the same and then logs the<br/>configured tools in with the password on stdin (ADR 0029)
     alt has access
       App->>App: writes the token to the configured <server> entries in settings.xml
     else AccessDenied
@@ -138,6 +140,7 @@ renewing the SSO session if needed ([ADR 0023](adr/0023-automatic-renewal.md)).
 | Maven `settings.xml` (default `~/.m2/settings.xml`) | CodeArtifact token in the configured `<server>` entries. Must be inside the home folder. | `0600` |
 | `settings.xml.pickrole.bak` | Copy of the original, on the first change. | `0600` |
 | OS config folder + `pickrole/config.json` | PickRole configuration. | `0600` |
+| OS config folder + `pickrole/state.json` | Active profile, recents, favorites and per-role access. Closed schema: an unknown key saves `state.json.rejected` and the app starts empty. The ECR password is never stored here. | `0600` |
 | OS cache folder + `pickrole/` | Account cache, recents, favorites. | `0600` |
 
 The config folder is `~/.config` on Linux and `%APPDATA%` on Windows; the cache folder is `~/.cache` and

@@ -110,3 +110,53 @@ jobs:
           WAILS_TAGS: webkit2_41
       # Fails on known vulnerabilities in what ships, standard library included.
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 -mode=binary build/bin/pickrole
+
+  guards:
+    name: Public repository guards
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      # The GUARD_PATTERNS secret holds one internal-name regex per line. It is
+      # written to a temp file and handed to the script by path; never echoed.
+      # When the secret is empty, only the 12-digit rule runs.
+      - name: Check for real account ids and internal names
+        env:
+          GUARD_PATTERNS: ${{ secrets.GUARD_PATTERNS }}
+        run: |
+          if [ -n "$GUARD_PATTERNS" ]; then
+            patterns_file="$(mktemp)"
+            trap 'rm -f "${patterns_file:-}"' EXIT
+            printf '%s\n' "$GUARD_PATTERNS" > "$patterns_file"
+            unset GUARD_PATTERNS
+            export PICKROLE_GUARD_PATTERNS_FILE="$patterns_file"
+          fi
+          bash scripts/check-public.sh
+          bash scripts/check-public.sh --history
+      # No third-party action: download the pinned release tarball and verify
+      # its sha256 against the value from the release's checksums file
+      # (gitleaks_8.30.1_checksums.txt in the v8.30.1 release).
+      - name: Scan history with gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          tmpdir="$(mktemp -d)"
+          curl -fsSL -o "$tmpdir/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          printf '%s  %s\n' "$GITLEAKS_SHA256" "$tmpdir/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$tmpdir/gitleaks.tar.gz" -C "$tmpdir"
+          if "$tmpdir/gitleaks" git --redact --no-banner --log-opts="--all" \
+              --report-format json --report-path "$tmpdir/report.json" .; then
+            exit 0
+          fi
+          # Print only RuleID, File, StartLine and the short commit per
+          # finding, never Line, Match, Secret or Message.
+          if [ -f "$tmpdir/report.json" ]; then
+            jq -r '.[] | [.RuleID, .File, (.StartLine | tostring), (.Commit[0:7])] | @tsv' \
+              "$tmpdir/report.json" || true
+          fi
+          exit 1

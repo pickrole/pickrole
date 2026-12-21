@@ -1,6 +1,7 @@
 // Package fakeaws is a local stand-in for the AWS APIs PickRole calls: SSO
 // OIDC (device-code login), the SSO portal (accounts, roles and role
-// credentials) and CodeArtifact (authorization token).
+// credentials), CodeArtifact (authorization token) and ECR (authorization
+// token).
 //
 // It speaks the same REST-JSON wire format as AWS, so the real SDK clients
 // talk to it unchanged once AWS_ENDPOINT_URL points at it (see
@@ -10,6 +11,7 @@ package fakeaws
 
 import (
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -37,6 +39,15 @@ type Options struct {
 	// CodeArtifactDenied lists roles that get AccessDeniedException from
 	// CodeArtifact, like a ReadOnly role would.
 	CodeArtifactDenied []string
+	// ECRDenied lists roles that get AccessDeniedException from ECR
+	// (default ["ReadOnly"]).
+	ECRDenied []string
+	// ECRPassword is the password inside the token ECR returns (default
+	// random).
+	ECRPassword string
+	// ECRExpiresAt, when set, is the expiry of the ECR tokens returned
+	// (default now + 12h at each call).
+	ECRExpiresAt time.Time
 	// AutoApprove approves device codes without the browser page.
 	AutoApprove bool
 	// AccessTokenTTL is how long SSO access tokens last.
@@ -106,6 +117,7 @@ type Server struct {
 	refresh    map[string]bool
 	keys       map[string]roleRef // access key ID -> account/role
 	logins     int
+	ecrCalls   int
 }
 
 // New creates a fake with opts.
@@ -115,6 +127,12 @@ func New(opts Options) *Server {
 	}
 	if opts.CodeArtifactDenied == nil {
 		opts.CodeArtifactDenied = []string{"ReadOnly"}
+	}
+	if opts.ECRDenied == nil {
+		opts.ECRDenied = []string{"ReadOnly"}
+	}
+	if opts.ECRPassword == "" {
+		opts.ECRPassword = "fakeecr" + randomHex(16)
 	}
 	if opts.AccessTokenTTL <= 0 {
 		opts.AccessTokenTTL = 8 * time.Hour
@@ -148,6 +166,8 @@ func New(opts Options) *Server {
 	s.mux.HandleFunc("GET /federation/credentials", s.getRoleCredentials)
 	// CodeArtifact
 	s.mux.HandleFunc("POST /v1/authorization-token", s.getAuthorizationToken)
+	// ECR speaks awsJson 1.1 to POST / with an X-Amz-Target header.
+	s.mux.HandleFunc("POST /{$}", s.ecrPost)
 	// Browser pages
 	s.mux.HandleFunc("GET /device", s.devicePage)
 	s.mux.HandleFunc("POST /device", s.deviceDecision)
@@ -476,6 +496,74 @@ func (s *Server) getAuthorizationToken(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// ECRCalls reports how many ECR GetAuthorizationToken calls the fake has
+// served, so tests can assert that no call happened.
+func (s *Server) ECRCalls() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ecrCalls
+}
+
+// ecrRegion pulls the region out of the SigV4 credential scope.
+func ecrRegion(r *http.Request) string {
+	_, after, ok := strings.Cut(r.Header.Get("Authorization"), "Credential=")
+	if !ok {
+		return "us-east-1"
+	}
+	parts := strings.Split(after, "/")
+	if len(parts) >= 3 && parts[2] != "" {
+		return parts[2]
+	}
+	return "us-east-1"
+}
+
+// ecrPost handles ECR (awsJson 1.1): POST / with X-Amz-Target naming the
+// operation.
+func (s *Server) ecrPost(w http.ResponseWriter, r *http.Request) {
+	if !strings.HasSuffix(r.Header.Get("X-Amz-Target"), ".GetAuthorizationToken") {
+		awsError(w, 404, "UnknownOperationException", "unknown operation")
+		return
+	}
+	s.ecrGetAuthorizationToken(w, r)
+}
+
+func (s *Server) ecrGetAuthorizationToken(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	s.ecrCalls++
+	ref, ok := s.keys[accessKey(r)]
+	s.mu.Unlock()
+	if !ok {
+		awsError(w, 403, "UnrecognizedClientException", "The security token included in the request is invalid.")
+		return
+	}
+	var in struct {
+		RegistryIds []string `json:"registryIds"`
+	}
+	_ = readBody(r, &in)
+	if slices.Contains(s.opts.ECRDenied, ref.role) {
+		awsError(w, 403, "AccessDeniedException", fmt.Sprintf(
+			"User: arn:aws:sts::%s:assumed-role/%s/fake is not authorized to perform: ecr:GetAuthorizationToken",
+			ref.account, ref.role))
+		return
+	}
+	account := ref.account
+	if len(in.RegistryIds) > 0 && in.RegistryIds[0] != "" {
+		account = in.RegistryIds[0]
+	}
+	exp := s.opts.ECRExpiresAt
+	if exp.IsZero() {
+		exp = time.Now().Add(caTokenTTL)
+	}
+	token := base64.StdEncoding.EncodeToString([]byte("AWS:" + s.opts.ECRPassword))
+	writeJSON(w, 200, map[string]any{
+		"authorizationData": []map[string]any{{
+			"authorizationToken": token,
+			"expiresAt":          float64(exp.Unix()),
+			"proxyEndpoint":      "https://" + account + ".dkr.ecr." + ecrRegion(r) + ".amazonaws.com",
+		}},
+	})
+}
+
 // --- Browser pages ----------------------------------------------------------
 
 var pages = template.Must(template.New("").Parse(`
@@ -515,7 +603,8 @@ var pages = template.Must(template.New("").Parse(`
 <p>Endpoint: <code>{{.Base}}</code> · completed sign-ins: {{.Logins}} · valid access tokens: {{.Active}}</p>
 <p>In PickRole: start URL <code>https://pickrole-fake.awsapps.com/start</code> (any https URL works), any region.
 CodeArtifact: domain <code>pickrole</code>, owner account <code>999999999999</code>.
-Roles <code>{{.Denied}}</code> get AccessDenied from CodeArtifact.</p></div>
+Roles <code>{{.Denied}}</code> get AccessDenied from CodeArtifact.
+ECR: roles <code>{{.ECRDenied}}</code> get AccessDenied; the token expires 12 hours after it is issued.</p></div>
 <div class="card"><h2>Simulate the session</h2>
 <form method="post" action="/admin/expire"><button>Expire access tokens</button></form>
 <span class="muted">the refresh token still works: renewing the session needs no browser</span><br><br>
@@ -563,11 +652,12 @@ func (s *Server) indexPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data := map[string]any{
-		"Base":     "http://" + r.Host,
-		"Logins":   s.logins,
-		"Active":   active,
-		"Accounts": s.opts.Accounts,
-		"Denied":   strings.Join(s.opts.CodeArtifactDenied, ", "),
+		"Base":      "http://" + r.Host,
+		"Logins":    s.logins,
+		"Active":    active,
+		"Accounts":  s.opts.Accounts,
+		"Denied":    strings.Join(s.opts.CodeArtifactDenied, ", "),
+		"ECRDenied": strings.Join(s.opts.ECRDenied, ", "),
 	}
 	s.mu.Unlock()
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

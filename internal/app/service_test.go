@@ -38,7 +38,7 @@ func isolate(t *testing.T) string {
 	t.Setenv("AWS_CONFIG_FILE", filepath.Join(dir, ".aws", "config"))
 	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", filepath.Join(dir, ".aws", "credentials"))
 	// Never reach a real or local AWS unless a test sets these itself.
-	for _, v := range []string{"", "_SSO", "_SSO_OIDC", "_CODEARTIFACT"} {
+	for _, v := range []string{"", "_SSO", "_SSO_OIDC", "_CODEARTIFACT", "_ECR"} {
 		t.Setenv("AWS_ENDPOINT_URL"+v, "")
 	}
 	return dir

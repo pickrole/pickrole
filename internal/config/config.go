@@ -67,6 +67,29 @@ type CodeArtifact struct {
 	Tools       Tools  `json:"tools"`
 }
 
+// ECRRegistry is an extra ECR registry to log in to when a role is loaded.
+type ECRRegistry struct {
+	AccountID string `json:"accountId"`
+	Region    string `json:"region"`
+}
+
+// ECRTools lists the container tools that receive an ECR login.
+type ECRTools struct {
+	Docker bool `json:"docker"`
+	Podman bool `json:"podman"`
+	Helm   bool `json:"helm"`
+}
+
+// ECR controls the automatic login of Docker, Podman and Helm to ECR when a
+// role is loaded (docs/adr/0029). Registries holds extra registries only;
+// empty means the role's own account.
+type ECR struct {
+	Enabled      bool          `json:"enabled"`
+	Registries   []ECRRegistry `json:"registries"`
+	Tools        ECRTools      `json:"tools"`
+	InProduction bool          `json:"inProduction"`
+}
+
 type Preferences struct {
 	ProfileMode string `json:"profileMode"`
 	// ProfileFormat names the profiles in the named mode, with {account},
@@ -104,6 +127,7 @@ type Config struct {
 	Version      int          `json:"version"`
 	SSO          SSO          `json:"sso"`
 	CodeArtifact CodeArtifact `json:"codeArtifact"`
+	ECR          ECR          `json:"ecr"`
 	Proxy        Proxy        `json:"proxy"`
 	Preferences  Preferences  `json:"preferences"`
 }
@@ -120,6 +144,11 @@ func Default() Config {
 				ServerIDs:    []string{"codeartifact"},
 				SettingsPath: "~/.m2/settings.xml",
 			}},
+		},
+		ECR: ECR{
+			Enabled:    false,
+			Registries: []ECRRegistry{},
+			Tools:      ECRTools{Docker: true},
 		},
 		Proxy: Proxy{Mode: awsenv.ProxySystem},
 		Preferences: Preferences{
@@ -243,6 +272,13 @@ func (c *Config) fillDefaults() {
 	if c.CodeArtifact.Tools.Maven.SettingsPath == "" {
 		c.CodeArtifact.Tools.Maven.SettingsPath = d.CodeArtifact.Tools.Maven.SettingsPath
 	}
+	if c.ECR.Registries == nil {
+		c.ECR.Registries = []ECRRegistry{}
+	}
+	for i := range c.ECR.Registries {
+		c.ECR.Registries[i].AccountID = strings.TrimSpace(c.ECR.Registries[i].AccountID)
+		c.ECR.Registries[i].Region = strings.TrimSpace(c.ECR.Registries[i].Region)
+	}
 	c.SSO.StartURL = strings.TrimSpace(c.SSO.StartURL)
 	c.CodeArtifact.Domain = strings.TrimSpace(c.CodeArtifact.Domain)
 	c.CodeArtifact.DomainOwner = strings.TrimSpace(c.CodeArtifact.DomainOwner)
@@ -265,6 +301,7 @@ func CleanServerIDs(ids []string) []string {
 var (
 	accountIDRe = regexp.MustCompile(`^\d{12}$`)
 	regionRe    = regexp.MustCompile(`^[a-z]{2}(-[a-z]+)+-\d$`)
+	ecrRegionRe = regexp.MustCompile(`^[a-z]{2}(-[a-z]+)+-\d+$`)
 	serverIDRe  = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 	// Literal text allowed in a profile name, plus the placeholders.
 	profileFormatRe = regexp.MustCompile(`^([A-Za-z0-9._-]|\{account\}|\{accountId\}|\{role\})+$`)
@@ -304,6 +341,9 @@ func (c Config) Validate() error {
 	if err := c.Proxy.Validate(); err != nil {
 		return err
 	}
+	if err := c.ECR.Validate(); err != nil {
+		return err
+	}
 	ca := c.CodeArtifact
 	if !ca.Enabled {
 		return nil
@@ -329,6 +369,23 @@ func (c Config) Validate() error {
 		if err := ValidateSettingsPath(m.SettingsPath); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// Validate checks the ECR settings: every extra registry needs a 12-digit
+// account id and a region, and an enabled login needs at least one tool.
+func (e ECR) Validate() error {
+	for _, r := range e.Registries {
+		if !accountIDRe.MatchString(r.AccountID) {
+			return i18n.New("config.ecr_account", r.AccountID)
+		}
+		if !ecrRegionRe.MatchString(r.Region) {
+			return i18n.New("config.ecr_region", r.Region)
+		}
+	}
+	if e.Enabled && !e.Tools.Docker && !e.Tools.Podman && !e.Tools.Helm {
+		return i18n.New("config.ecr_no_tool")
 	}
 	return nil
 }

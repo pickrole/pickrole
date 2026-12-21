@@ -115,6 +115,44 @@ func TestDecodeKeepsDefaults(t *testing.T) {
 	if cfg.Preferences.ProfileMode != ProfileDefault {
 		t.Errorf("profile mode = %q", cfg.Preferences.ProfileMode)
 	}
+	// A config without "ecr" keeps the ECR defaults: off, Docker only.
+	if cfg.ECR.Enabled || !cfg.ECR.Tools.Docker || cfg.ECR.Tools.Podman || cfg.ECR.Tools.Helm ||
+		cfg.ECR.Registries == nil || len(cfg.ECR.Registries) != 0 || cfg.ECR.InProduction {
+		t.Errorf("ecr defaults lost: %+v", cfg.ECR)
+	}
+}
+
+func TestValidateECR(t *testing.T) {
+	c := validConfig()
+	c.ECR.Enabled = true
+	c.ECR.Registries = []ECRRegistry{{AccountID: "123456789012", Region: "us-east-1"}}
+	if err := c.Validate(); err != nil {
+		t.Errorf("expected valid ECR config, got %v", err)
+	}
+
+	c = validConfig()
+	c.ECR.Registries = []ECRRegistry{{AccountID: "1234", Region: "us-east-1"}}
+	if c.Validate() == nil {
+		t.Error("short ECR account id should be rejected")
+	}
+
+	c = validConfig()
+	c.ECR.Registries = []ECRRegistry{{AccountID: "123456789012", Region: "nowhere"}}
+	if c.Validate() == nil {
+		t.Error("invalid ECR region should be rejected")
+	}
+
+	c = validConfig()
+	c.ECR.Enabled = true
+	c.ECR.Tools = ECRTools{}
+	if c.Validate() == nil {
+		t.Error("ECR enabled without a tool should be rejected")
+	}
+	// Disabled with no tool is fine.
+	c.ECR.Enabled = false
+	if err := c.Validate(); err != nil {
+		t.Errorf("disabled ECR without a tool should pass, got %v", err)
+	}
 }
 
 func TestIsProduction(t *testing.T) {

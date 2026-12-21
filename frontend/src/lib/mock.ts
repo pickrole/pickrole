@@ -23,6 +23,7 @@ let config: Config = {
       pip: false,
     },
   },
+  ecr: { enabled: false, registries: [], tools: { docker: true, podman: false, helm: false }, inProduction: false },
   proxy: { mode: 'system', url: '', noProxy: '' },
   preferences: { profileMode: 'default', profileFormat: '{account}.{role}', alsoDefault: false, autoRenew: true, checkUpdates: true, theme: 'dark', language: 'system', prodPattern: '' },
 }
@@ -64,6 +65,7 @@ const overview = (): Overview => ({
   active,
   recents,
   codeArtifactAccess: { ...access },
+  ecrAccess: { ...access },
 })
 
 export const mock = {
@@ -136,6 +138,9 @@ export const mock = {
       expiresAt: hours(8),
       codeArtifact: ca,
       codeArtifactExpiresAt: ca ? hours(12) : zero,
+      ecr: config.ecr.enabled && ca,
+      ecrExpiresAt: config.ecr.enabled && ca ? hours(12) : zero,
+      ecrError: config.ecr.enabled && !ca ? 'ecr.no_access' : '',
     }
     recents = [
       { accountId, accountName: acct.name, role, usedAt: new Date().toISOString(), production: acct.production },

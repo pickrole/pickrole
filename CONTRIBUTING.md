@@ -43,6 +43,39 @@ Elsewhere, run `go run ./cmd/fakeaws` and start the app with `AWS_ENDPOINT_URL=h
 accounts and simulates an expired or revoked session. `-creds-ttl 12m` makes role credentials short-lived, to watch
 the automatic renewal (it renews under 10 minutes left).
 
+## Public repository guards
+
+This repository is public, so CI (the `guards` job) and an optional pre-commit hook fail when a real-looking
+value lands in it. `scripts/check-public.sh` reports only the location (and, for numbers, the last four
+digits), never the matched value:
+
+- any run of exactly 12 digits that is not an allowed placeholder;
+- any match of the internal-name patterns (details below);
+- the same rules applied to file paths and, with `--history`, to commit and annotated-tag messages (only
+  `file name`, `commit message` or `tag message` and a short commit are printed, never the value);
+- gitleaks (`.gitleaks.toml`, default rules) over the full history in CI, and over the staged changes
+  locally when `gitleaks` is on `PATH`.
+
+Allowed 12-digit placeholders are exactly `123456789012`, `111122223333`, `999999999999` and any number made
+of 12 identical digits. A few pre-existing fictional fixture ids (from before this guard existed) are also
+listed explicitly in the script. New fixtures must only use `123456789012` (and fictional names/images such
+as `my-app:1.0`), never a real-looking number.
+
+Run the checks manually with `bash scripts/check-public.sh`, `bash scripts/check-public.sh --staged` or
+`bash scripts/check-public.sh --history [ref...]` (default `--all`). `--staged` also accepts
+`--message-file <path>` to check a commit message; the commit-msg hook uses it. To enable the hooks:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+Internal-name patterns are one extended regex per line, matched case-insensitively; blank lines and lines
+starting with `#` are ignored. Locally they live in
+`$(git rev-parse --git-common-dir)/guard-patterns.txt` (never committed), or in any
+file pointed to by `PICKROLE_GUARD_PATTERNS_FILE`. In CI they come from the `GUARD_PATTERNS` repository
+secret (multi-line, same format, for example a line containing `example-internal-name`); when the secret is
+empty, only the 12-digit rule runs.
+
 ## Before opening a pull request
 
 ```bash
