@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Pre-commit guard for this public repository. Enable with:
+#   git config core.hooksPath .githooks
+# Runs scripts/check-public.sh --staged, then gitleaks on the staged changes
+# when gitleaks is on PATH (skipped with one line otherwise).
+
+set -u
+
+ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+cd "$ROOT" || exit 0
+
+status=0
+
+bash scripts/check-public.sh --staged || status=$?
+
+if command -v gitleaks >/dev/null 2>&1; then
+    gitleaks git --staged --redact --no-banner || status=$?
+else
+    echo "pre-commit: gitleaks not on PATH, skipped"
+fi
+
+exit "$status"
