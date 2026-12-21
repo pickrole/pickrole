@@ -3,9 +3,15 @@
 package store
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/pickrole/pickrole/internal/fsutil"
@@ -43,6 +49,11 @@ type Active struct {
 	ExpiresAt             time.Time `json:"expiresAt"`
 	CodeArtifact          bool      `json:"codeArtifact"`
 	CodeArtifactExpiresAt time.Time `json:"codeArtifactExpiresAt"`
+	ECR                   bool      `json:"ecr"`
+	ECRExpiresAt          time.Time `json:"ecrExpiresAt"`
+	// ECRError is a fixed ecr.* error code (see internal/ecr), never free
+	// text and never a secret.
+	ECRError string `json:"ecrError,omitempty"`
 }
 
 // State is everything PickRole remembers between runs besides the config.
@@ -53,6 +64,9 @@ type State struct {
 	// CodeArtifactAccess remembers, per "accountID/role", whether the role
 	// could get a CodeArtifact token the last time it was loaded.
 	CodeArtifactAccess map[string]bool `json:"codeArtifactAccess,omitempty"`
+	// ECRAccess remembers, per "accountID/role", whether the role could get
+	// an ECR token the last time it was loaded.
+	ECRAccess map[string]bool `json:"ecrAccess,omitempty"`
 }
 
 // AccessKey is the key used in CodeArtifactAccess.
@@ -64,6 +78,14 @@ func (s *State) SetCodeArtifactAccess(accountID, role string, ok bool) {
 		s.CodeArtifactAccess = map[string]bool{}
 	}
 	s.CodeArtifactAccess[AccessKey(accountID, role)] = ok
+}
+
+// SetECRAccess records whether accountID/role could get an ECR token.
+func (s *State) SetECRAccess(accountID, role string, ok bool) {
+	if s.ECRAccess == nil {
+		s.ECRAccess = map[string]bool{}
+	}
+	s.ECRAccess[AccessKey(accountID, role)] = ok
 }
 
 const maxRecents = 8
@@ -109,14 +131,38 @@ func SaveSnapshot(s Snapshot) error {
 }
 
 // LoadState reads favourites, recents and the active profile.
+//
+// The schema is closed: an unknown key (a state file from another version
+// or edited by hand) is not silently dropped. The file is copied to
+// state.json.rejected (0600, overwriting an older copy) and an error is
+// returned, so the app starts with an empty state but nothing is lost
+// silently.
 func LoadState() (State, error) {
 	dir, err := stateDir()
 	if err != nil {
 		return State{}, err
 	}
+	path := filepath.Join(dir, "state.json")
+	data, err := os.ReadFile(path) // #nosec G304 -- PickRole's own state file, under the config dir
+	if errors.Is(err, fs.ErrNotExist) {
+		return State{}, nil
+	}
+	if err != nil {
+		return State{}, err
+	}
 	var s State
-	_, err = fsutil.ReadJSON(filepath.Join(dir, "state.json"), &s)
-	return s, err
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&s); err != nil {
+		if strings.Contains(err.Error(), "unknown field") {
+			rejected := filepath.Join(dir, "state.json.rejected")
+			if werr := fsutil.WriteFileAtomic(rejected, data, 0o600); werr != nil {
+				return State{}, fmt.Errorf("%w (and could not save state.json.rejected: %v)", err, werr)
+			}
+		}
+		return State{}, err
+	}
+	return s, nil
 }
 
 // SaveState writes favourites, recents and the active profile.

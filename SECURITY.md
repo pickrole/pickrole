@@ -27,6 +27,11 @@ already require control of the user's account on the machine.
 
 - Credentials and tokens only in files, with `0600` permissions and atomic writes
   ([ADR 0002](docs/adr/0002-credentials-in-files.md)).
+- The ECR login password is never stored: it exists only in memory between the token call and the tool's stdin,
+  never in argv, files, output or errors ([ADR 0029](docs/adr/0029-ecr-login.md)). The registry host comes only
+  from the response's `proxyEndpoint`, validated as an `https` ECR host of the requested account.
+- `state.json` has a closed schema: an unknown key is preserved as `state.json.rejected` (0600) instead of being
+  silently dropped.
 - `settings.xml`, which receives the CodeArtifact token, can only be inside the home folder, even following links and
   junctions ([ADR 0013](docs/adr/0013-maven-settings-inside-home.md)).
 - Credentials from AWS are validated before reaching a file or the clipboard. On Windows, copies stay out of the

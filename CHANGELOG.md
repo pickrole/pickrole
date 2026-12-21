@@ -5,6 +5,20 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **ECR login**: loading or renewing a role can log Docker (and optionally Podman or Helm) in to the ECR registries
+  of that role's account, with the password passed only on standard input. The account card shows
+  "ECR until 05:10", or a short reason when it fails ("No ECR permission", "Docker unavailable"); a failure never
+  stops the role from loading. Off by default, and off in production accounts unless turned on. Settings → ECR.
+- Public repository guards: CI and an optional pre-commit hook reject real-looking AWS account IDs, keys and
+  internal names (`scripts/check-public.sh`, gitleaks).
+
+### Security
+
+- `state.json` now has a closed schema: a file with unknown keys is set aside as `state.json.rejected` instead of
+  being read.
+
 ## [0.2.0-beta.14] - 2026-10-02
 
 ### Changed

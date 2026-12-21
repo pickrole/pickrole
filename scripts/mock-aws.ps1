@@ -72,7 +72,7 @@ if (-not (Test-Path $sandbox)) {
 # Started before the environment changes, so it runs as the real user.
 $fake = Start-Process -FilePath "$bin\fakeaws.exe" -ArgumentList "-addr $Addr" -PassThru
 
-$names = 'USERPROFILE', 'HOME', 'APPDATA', 'LOCALAPPDATA', 'AWS_ENDPOINT_URL'
+$names = 'USERPROFILE', 'HOME', 'APPDATA', 'LOCALAPPDATA', 'AWS_ENDPOINT_URL', 'AWS_ENDPOINT_URL_ECR', 'AWS_ENDPOINT_URL_CODEARTIFACT', 'AWS_ENDPOINT_URL_SSO', 'AWS_ENDPOINT_URL_SSO_OIDC'
 $saved = @{}
 foreach ($n in $names) { $saved[$n] = [Environment]::GetEnvironmentVariable($n, 'Process') }
 try {
@@ -81,6 +81,10 @@ try {
   $env:APPDATA = "$sandbox\AppData\Roaming"
   $env:LOCALAPPDATA = "$sandbox\AppData\Local"
   $env:AWS_ENDPOINT_URL = "http://$Addr"
+  $env:AWS_ENDPOINT_URL_ECR = "http://$Addr"
+  $env:AWS_ENDPOINT_URL_CODEARTIFACT = "http://$Addr"
+  $env:AWS_ENDPOINT_URL_SSO = "http://$Addr"
+  $env:AWS_ENDPOINT_URL_SSO_OIDC = "http://$Addr"
 
   Write-Host "Fake AWS:   http://$Addr/  (accounts, expire or revoke the session)"
   Write-Host "Sandbox:    $sandbox"

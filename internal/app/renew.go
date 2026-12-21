@@ -9,7 +9,9 @@ import (
 
 // Automatic renewal (docs/adr/0023): while PickRole is open, the active
 // profile is loaded again shortly before its credentials expire, so every
-// terminal keeps working. Loading it also gets a fresh CodeArtifact token.
+// terminal keeps working. Loading it also gets a fresh CodeArtifact token
+// and a fresh ECR login: the ECR token can expire before the credentials,
+// so its expiry also makes the profile due for renewal.
 // The SSO session is renewed first, with its refresh token, when it is about
 // to expire. Nothing here opens the browser: once the refresh token is gone,
 // the user signs in again as before.
@@ -94,7 +96,12 @@ func (s *Service) renewDue(now time.Time) (renewed bool, err error) {
 		}
 	}
 
-	if active == nil || active.ExpiresAt.Sub(now) >= renewCredsBefore {
+	if active == nil {
+		return renewed, nil
+	}
+	credsDue := active.ExpiresAt.Sub(now) < renewCredsBefore
+	ecrDue := active.ECR && active.ECRExpiresAt.Sub(now) < renewCredsBefore
+	if !credsDue && !ecrDue {
 		return renewed, nil
 	}
 	if _, err := s.loadProfile(active.AccountID, active.Role, false); err != nil {

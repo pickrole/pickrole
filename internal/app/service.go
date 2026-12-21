@@ -22,6 +22,7 @@ import (
 	"github.com/pickrole/pickrole/internal/awsfiles"
 	"github.com/pickrole/pickrole/internal/codeartifact"
 	"github.com/pickrole/pickrole/internal/config"
+	"github.com/pickrole/pickrole/internal/ecr"
 	"github.com/pickrole/pickrole/internal/fsutil"
 	"github.com/pickrole/pickrole/internal/i18n"
 	"github.com/pickrole/pickrole/internal/maven"
@@ -85,6 +86,9 @@ type Overview struct {
 	// CodeArtifact access the last time it was loaded. Unknown roles are
 	// absent.
 	CodeArtifactAccess map[string]bool `json:"codeArtifactAccess"`
+	// ECRAccess maps "accountID/role" to whether that role could get an
+	// ECR token the last time it was loaded. Unknown roles are absent.
+	ECRAccess map[string]bool `json:"ecrAccess"`
 }
 
 // LoadResult reports what loading a profile changed.
@@ -206,9 +210,13 @@ func (s *Service) overviewLocked() Overview {
 		Accounts:           []Account{},
 		Recents:            []Recent{},
 		CodeArtifactAccess: map[string]bool{},
+		ECRAccess:          map[string]bool{},
 	}
 	for k, v := range s.state.CodeArtifactAccess {
 		o.CodeArtifactAccess[k] = v
+	}
+	for k, v := range s.state.ECRAccess {
+		o.ECRAccess[k] = v
 	}
 	if s.client != nil {
 		tok, ok := s.client.Session()
@@ -617,6 +625,14 @@ func (s *Service) loadProfile(accountID, role string, used bool) (LoadResult, er
 		}
 	}
 
+	// ECR: log the container tools in to the registries of this account.
+	// Like CodeArtifact this runs outside s.mu: network and processes must
+	// not hold the lock, and a failure here never blocks loading the role.
+	var ecrAccess *bool
+	if ecfg := cfg.ECR; ecfg.Enabled && !(cfg.IsProduction(account.Name) && !ecfg.InProduction) {
+		ecrAccess = s.loginECR(ctx, ecfg, cfg.SSO.Region, accountID, role, creds, &res)
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.lastCreds, s.lastToken = &creds, token
@@ -624,6 +640,9 @@ func (s *Service) loadProfile(accountID, role string, used bool) (LoadResult, er
 	s.state.Active = &active
 	if access != nil {
 		s.state.SetCodeArtifactAccess(accountID, role, *access)
+	}
+	if ecrAccess != nil {
+		s.state.SetECRAccess(accountID, role, *ecrAccess)
 	}
 	if used {
 		s.state.AddRecent(store.Recent{
@@ -637,6 +656,83 @@ func (s *Service) loadProfile(accountID, role string, used bool) (LoadResult, er
 		res.Warnings = append(res.Warnings, i18n.T("app.history_not_saved")+": "+err.Error())
 	}
 	return res, nil
+}
+
+// ecrLoginTimeout bounds the whole ECR step of a profile load.
+const ecrLoginTimeout = 90 * time.Second
+
+// loginECR gets a token for the role's own account (in the SSO region) and
+// for every extra configured registry, and logs each enabled tool in. It
+// fills res.Active and res.Warnings and returns the own-account access to
+// record: true when the own-account token was obtained, false on
+// ecr.no_access, nil otherwise. Failures never fail the load.
+func (s *Service) loginECR(ctx context.Context, ecfg config.ECR, ownRegion, accountID, role string, creds awsfiles.Credentials, res *LoadResult) *bool {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(ctx, ecrLoginTimeout)
+	defer cancel()
+
+	registries := []config.ECRRegistry{{AccountID: accountID, Region: ownRegion}}
+	seen := map[string]bool{accountID + "/" + ownRegion: true}
+	for _, r := range ecfg.Registries {
+		k := r.AccountID + "/" + r.Region
+		if !seen[k] {
+			seen[k] = true
+			registries = append(registries, r)
+		}
+	}
+	tools := []string{}
+	if ecfg.Tools.Docker {
+		tools = append(tools, ecr.ToolDocker)
+	}
+	if ecfg.Tools.Podman {
+		tools = append(tools, ecr.ToolPodman)
+	}
+	if ecfg.Tools.Helm {
+		tools = append(tools, ecr.ToolHelm)
+	}
+
+	var access *bool
+	firstErr := ""
+	note := func(err error) {
+		if firstErr == "" {
+			firstErr = ecr.Code(err)
+			res.Warnings = append(res.Warnings, err.Error())
+		}
+	}
+	for i, reg := range registries {
+		tok, err := ecr.GetToken(ctx, creds, reg.Region, reg.AccountID)
+		if err != nil {
+			note(err)
+			if i == 0 && ecr.Code(err) == ecr.CodeNoAccess {
+				no := false
+				access = &no
+			}
+			continue
+		}
+		if i == 0 {
+			yes := true
+			access = &yes
+		}
+		loggedIn := false
+		for _, tool := range tools {
+			if err := ecr.Login(ctx, tool, tok.Registry, tok.Password); err != nil {
+				note(err)
+				continue
+			}
+			loggedIn = true
+			res.Written = append(res.Written, tool+" login ECR "+ecr.MaskAccount(reg.AccountID)+" "+reg.Region)
+		}
+		if loggedIn {
+			res.Active.ECR = true
+			if res.Active.ECRExpiresAt.IsZero() || tok.ExpiresAt.Before(res.Active.ECRExpiresAt) {
+				res.Active.ECRExpiresAt = tok.ExpiresAt
+			}
+		}
+	}
+	res.Active.ECRError = firstErr
+	return access
 }
 
 // ToggleFavorite adds or removes an account from the favourites.

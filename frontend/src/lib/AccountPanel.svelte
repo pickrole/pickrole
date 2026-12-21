@@ -3,7 +3,7 @@
   import ProdTag from './ProdTag.svelte'
   import type { Account, Active, LoadResult } from './types'
   import { clock } from './time'
-  import { t, tn } from './i18n/index.svelte'
+  import { t, tn, type Key } from './i18n/index.svelte'
 
   let {
     account,
@@ -129,6 +129,16 @@
             {#if active!.codeArtifact}
               <span class="flex items-center gap-[5px]"
                 ><span class="text-ok"><Icon name="check" size={12} stroke={3} /></span>{t('account.codeArtifactUntil', { time: clock(active!.codeArtifactExpiresAt) })}</span
+              >
+            {/if}
+            {#if active!.ecr}
+              <span class="flex items-center gap-[5px]"
+                ><span class="text-ok"><Icon name="check" size={12} stroke={3} /></span>{t('account.ecrUntil', { time: clock(active!.ecrExpiresAt) })}</span
+              >
+            {/if}
+            {#if active!.ecrError}
+              <span class="flex items-center gap-[5px] text-warn-fg"
+                ><span class="mt-0.5 shrink-0"><Icon name="alert" size={12} /></span>{t(active!.ecrError as Key)}</span
               >
             {/if}
           </div>

@@ -63,6 +63,26 @@ export interface CodeArtifact {
   tools: Tools
 }
 
+export interface ECRRegistry {
+  accountId: string
+  region: string
+}
+
+export interface ECRTools {
+  docker: boolean
+  podman: boolean
+  helm: boolean
+}
+
+export interface ECR {
+  enabled: boolean
+  /** Extra registries only; empty = the role's own account. File-only setting. */
+  registries: ECRRegistry[]
+  tools: ECRTools
+  /** Also log in for accounts that match the production pattern. */
+  inProduction: boolean
+}
+
 export interface Preferences {
   profileMode: ProfileMode
   /** Named mode: {account}, {accountId} and {role}, e.g. "{accountId}_{role}". */
@@ -93,6 +113,7 @@ export interface Config {
   version: number
   sso: SSO
   codeArtifact: CodeArtifact
+  ecr: ECR
   proxy: Proxy
   preferences: Preferences
 }
@@ -137,6 +158,10 @@ export interface Active {
   expiresAt: string
   codeArtifact: boolean
   codeArtifactExpiresAt: string
+  ecr: boolean
+  ecrExpiresAt: string
+  /** A fixed ecr.* error code, or empty. */
+  ecrError: string
 }
 
 export interface Session {
@@ -168,6 +193,8 @@ export interface Overview {
   recents: Recent[]
   /** "accountId/role" → had CodeArtifact access last time. Absent = unknown. */
   codeArtifactAccess: Record<string, boolean>
+  /** "accountId/role" → could get an ECR token last time. Absent = unknown. */
+  ecrAccess: Record<string, boolean>
 }
 
 export interface DeviceAuth {

@@ -32,6 +32,8 @@ go.work.sum
 # .vscode/
 
 # PickRole
+/config.json
+/state.json
 /build/bin/
 /dist/
 frontend/node_modules/

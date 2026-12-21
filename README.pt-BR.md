@@ -2,7 +2,7 @@
 
 Entre no **AWS IAM Identity Center** (antigo AWS SSO), escolha a conta e o perfil, e tenha credenciais válidas em
 **qualquer terminal ou IDE**, sem `export` e sem rodar script em cada shell. Se você usa **CodeArtifact**, o PickRole
-também gera o token e atualiza o `settings.xml` do Maven.
+também gera o token e atualiza o `settings.xml` do Maven. E pode entrar no **ECR** para Docker, Podman e Helm.
 
 Roda no **Linux** (RHEL, Fedora, Ubuntu, Debian e compatíveis) e no **Windows 10 e 11**, com interface em português e
 em inglês.
@@ -41,5 +41,21 @@ Prefere baixar, conferir e instalar pelo terminal, ou pedir isso a um assistente
    URL de início do SSO (`https://….awsapps.com/start`) e a região.
 2. Autorize no navegador, conferindo o código que o PickRole mostra.
 3. Escolha a conta e o perfil. Pronto: qualquer terminal já usa as credenciais.
+
+## ECR
+
+Em **Configurações → ECR → Entrar no ECR** (desligado por padrão), carregar um perfil também entra com Docker nos
+registros ECR da conta — Podman e Helm também, se você marcar. A senha vai só pela entrada padrão da ferramenta:
+o PickRole nunca a grava, e o seu `credsStore` continua valendo. Contas que parecem de produção são puladas, salvo
+a opção **Também em contas de produção**. Registros além da conta do perfil vão só no arquivo de configuração:
+
+```json
+"ecr": {
+  "enabled": true,
+  "registries": [{ "accountId": "123456789012", "region": "us-east-1" }],
+  "tools": { "docker": true, "podman": false, "helm": false },
+  "inProduction": false
+}
+```
 
 O tema é escuro por padrão, e o idioma segue o do sistema; os dois mudam em **Configurações → Preferências**.

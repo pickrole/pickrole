@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "sso": {
+    "startUrl": "https://[YOUR-ORG].awsapps.com/start",
+    "region": "us-east-1",
+    "sessionName": "pickrole"
+  },
+  "codeArtifact": {
+    "enabled": true,
+    "domain": "[DOMAIN]",
+    "domainOwner": "123456789012",
+    "region": "us-east-1",
+    "tools": {
+      "maven": {
+        "enabled": true,
+        "serverIds": ["codeartifact"],
+        "settingsPath": "~/.m2/settings.xml"
+      },
+      "gradle": false,
+      "npm": false,
+      "pip": false
+    }
+  },
+  "ecr": {
+    "enabled": false,
+    "registries": [
+      { "accountId": "123456789012", "region": "us-east-1" }
+    ],
+    "tools": { "docker": true, "podman": false, "helm": false },
+    "inProduction": false
+  },
+  "proxy": {
+    "mode": "system",
+    "url": "",
+    "noProxy": ""
+  },
+  "preferences": {
+    "profileMode": "default",
+    "profileFormat": "{account}.{role}",
+    "alsoDefault": false,
+    "autoRenew": true,
+    "checkUpdates": true,
+    "theme": "dark",
+    "language": "system",
+    "prodPattern": "(?i)(^|[^a-z])prod(uction)?([^a-z]|$)"
+  }
+}

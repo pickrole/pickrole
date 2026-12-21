@@ -20,7 +20,7 @@
   // Edit a copy of the config as it was when the screen opened; nothing
   // changes until Save.
   let cfg = $state<Config>(untrack(() => structuredClone($state.snapshot(initial))))
-  let tab = $state<'sso' | 'codeartifact' | 'network' | 'prefs'>('sso')
+  let tab = $state<'sso' | 'codeartifact' | 'ecr' | 'network' | 'prefs'>('sso')
   let detected = $state<SSO | null>(null)
   let error = $state('')
   let notice = $state('')
@@ -230,7 +230,7 @@
   </header>
 
   <nav aria-label={t('settings.sections')} class="flex h-[46px] shrink-0 items-stretch gap-[22px] border-b border-line px-5">
-    {#each [['sso', t('settings.tab.sso')], ['codeartifact', t('settings.tab.codeartifact')], ['network', t('settings.tab.network')], ['prefs', t('settings.tab.prefs')]] as [id, name] (id)}
+    {#each [['sso', t('settings.tab.sso')], ['codeartifact', t('settings.tab.codeartifact')], ['ecr', t('settings.tab.ecr')], ['network', t('settings.tab.network')], ['prefs', t('settings.tab.prefs')]] as [id, name] (id)}
       <button
         class="border-b-2 text-sm {tab === id ? 'border-accent font-semibold text-fg' : 'border-transparent text-muted'}"
         aria-current={tab === id ? 'page' : undefined}
@@ -357,6 +357,39 @@
             <span class="text-xs text-faint">{t('settings.mavenNote')}</span>
           </div>
         {/if}
+      {/if}
+    {:else if tab === 'ecr'}
+      <div class="flex items-center gap-4">
+        <div class="flex grow flex-col gap-[3px]">
+          <span class="text-[15px] font-semibold">{t('settings.useECR')}</span>
+          <span class="text-[13px] text-muted">{t('settings.ecrIntro')}</span>
+        </div>
+        {@render toggle(cfg.ecr.enabled, t('settings.useECR'), () => (cfg.ecr.enabled = !cfg.ecr.enabled))}
+      </div>
+      {#if cfg.ecr.enabled}
+        <fieldset class="flex flex-col gap-2.5">
+          <legend class={label}>{t('settings.ecrTools')}</legend>
+          <label class="flex items-center gap-2.5 text-sm">
+            <input type="checkbox" class="size-4 accent-accent" bind:checked={cfg.ecr.tools.docker} />
+            Docker
+          </label>
+          <label class="flex items-center gap-2.5 text-sm">
+            <input type="checkbox" class="size-4 accent-accent" bind:checked={cfg.ecr.tools.podman} />
+            Podman
+          </label>
+          <label class="flex items-center gap-2.5 text-sm">
+            <input type="checkbox" class="size-4 accent-accent" bind:checked={cfg.ecr.tools.helm} />
+            Helm
+          </label>
+        </fieldset>
+        <div class="flex items-center gap-4">
+          <div class="flex grow flex-col gap-[3px]">
+            <span class="text-sm">{t('settings.ecrInProduction')}</span>
+            <span class="text-xs text-faint">{t('settings.ecrInProductionNote')}</span>
+          </div>
+          {@render toggle(cfg.ecr.inProduction, t('settings.ecrInProduction'), () => (cfg.ecr.inProduction = !cfg.ecr.inProduction))}
+        </div>
+        <span class="text-xs text-faint">{t('settings.ecrRegistriesNote')}</span>
       {/if}
     {:else if tab === 'network'}
       <p class="text-[13px] leading-normal text-muted">{t('settings.networkIntro')}</p>

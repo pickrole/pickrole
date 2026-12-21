@@ -2,7 +2,7 @@
 
 Sign in to **AWS IAM Identity Center** (formerly AWS SSO), pick an account and role, and get working credentials in
 **every terminal and IDE**, with no `export` and no script to run per shell. If you use **CodeArtifact**, PickRole also
-gets the token and updates Maven's `settings.xml`.
+gets the token and updates Maven's `settings.xml`. And it can log Docker, Podman and Helm in to **ECR** for you.
 
 ![PickRole with an active profile](docs/screenshot.png)
 
@@ -21,6 +21,7 @@ PickRole writes the credentials to the files AWS tools already read on their own
 | --- | --- |
 | Temporary credentials | `~/.aws/credentials`, in the `default` profile or in one named profile per account and role (optionally also in `default`) |
 | CodeArtifact token | `~/.m2/settings.xml`, only in the `<server>` entries with the configured IDs |
+| ECR login | the tool's own config (`docker login` stores it wherever you configured); the password itself is never written by PickRole |
 | SSO session | `~/.aws/sso/cache`, in the same format as the AWS CLI |
 
 Switch accounts in PickRole and every terminal uses the new one on its next command.
@@ -38,9 +39,9 @@ credentials to `default`.
 - Search (`Ctrl K`), favorites and recent profiles.
 - Production accounts stand out, and loading a role in production asks for confirmation unless its name says it only
   reads (`ReadOnly`, `ViewOnly`, `SecurityAudit`, `Billing`).
-- Automatic renewal: while PickRole is open, the active profile's credentials and CodeArtifact token are renewed
-  before they expire, so terminals don't break every hour. A warning shows when the SSO session itself is about to
-  expire.
+- Automatic renewal: while PickRole is open, the active profile's credentials, CodeArtifact token and ECR login are
+  renewed before they expire, so terminals don't break every hour. A warning shows when the SSO session itself is
+  about to expire.
 - Shareable configuration: one person sets it up, exports a `.json`, and the rest of the team imports it.
 - Detects an existing `sso-session` in `~/.aws/config`.
 - Dark theme by default, with light and follow-the-system options; English and Brazilian Portuguese, following the
@@ -177,6 +178,12 @@ organization set in IAM Identity Center ends (8 hours by default); then PickRole
     "region": "us-east-1",
     "tools": { "maven": { "enabled": true, "serverIds": ["codeartifact"], "settingsPath": "~/.m2/settings.xml" } }
   },
+  "ecr": {
+    "enabled": true,
+    "registries": [{ "accountId": "123456789012", "region": "us-east-1" }],
+    "tools": { "docker": true, "podman": false, "helm": false },
+    "inProduction": false
+  },
   "preferences": { "profileMode": "default", "theme": "dark", "language": "system" }
 }
 ```
@@ -206,6 +213,28 @@ Other tools (Gradle, npm, pip, scripts) read `CODEARTIFACT_AUTH_TOKEN` from the 
 in terminals that are already open. For those, **Copy export** next to the loaded profile copies the `export` lines for
 the `AWS_*` variables and `CODEARTIFACT_AUTH_TOKEN`, to paste in a terminal; **Copy CodeArtifact token** copies the
 token alone.
+
+### ECR
+
+With **Settings → ECR → Log in to ECR** on (off by default), loading a role also logs Docker in to the ECR
+registries of that account — Podman and Helm too, if you pick them — so `docker pull` works right away. The login
+uses your own credential helpers: PickRole feeds the password on stdin and never writes it anywhere. The account
+card then shows “✓ ECR until …” next to the CodeArtifact line. A role without ECR permission, a missing Docker or a
+daemon that is down only shows a warning; loading the role always works.
+
+The ECR login is skipped for accounts that look like production unless **Also in production accounts** is on.
+Registries beyond the role's own account (in the SSO region) are set only in the config file:
+
+```json
+"ecr": {
+  "enabled": true,
+  "registries": [{ "accountId": "123456789012", "region": "us-east-1" }],
+  "tools": { "docker": true, "podman": false, "helm": false },
+  "inProduction": false
+}
+```
+
+See [ADR 0029](docs/adr/0029-ecr-login.md) for how it works.
 
 ## Documentation
 
