@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0-beta.15] - 2026-12-21
+
 ### Added
 
 - **ECR login**: loading or renewing a role can log Docker (and optionally Podman or Helm) in to the ECR registries
@@ -236,7 +238,8 @@ First release, published before this repository became public.
 - On Linux, the GNOME proxy settings aren't read: use `HTTPS_PROXY`.
 - The binaries aren't signed.
 
-[Unreleased]: https://github.com/pickrole/pickrole/compare/v0.2.0-beta.14...HEAD
+[Unreleased]: https://github.com/pickrole/pickrole/compare/v0.2.0-beta.15...HEAD
+[0.2.0-beta.15]: https://github.com/pickrole/pickrole/compare/v0.2.0-beta.14...v0.2.0-beta.15
 [0.2.0-beta.14]: https://github.com/pickrole/pickrole/compare/v0.2.0-beta.13...v0.2.0-beta.14
 [0.2.0-beta.13]: https://github.com/pickrole/pickrole/compare/v0.2.0-beta.12...v0.2.0-beta.13
 [0.2.0-beta.12]: https://github.com/pickrole/pickrole/compare/v0.2.0-beta.11...v0.2.0-beta.12
