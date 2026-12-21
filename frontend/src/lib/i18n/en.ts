@@ -173,6 +173,8 @@ export const en = {
   'settings.useECR': 'Log in to ECR',
   'settings.ecrIntro': 'When you load a role, PickRole also logs Docker (and, if you pick them, Podman and Helm) in to the ECR registries of that account.',
   'settings.ecrTools': 'Tools to log in',
+  'settings.ecrRegions': 'ECR regions',
+  'settings.ecrRegionsHint': "Regions of the role's own account. Empty: the SSO region ({region}).",
   'settings.ecrInProduction': 'Also in production accounts',
   'settings.ecrInProductionNote': 'By default the ECR login is skipped for accounts that look like production.',
   'settings.ecrRegistriesNote': 'Extra registries (ecr.registries) can only be set in the config file.',

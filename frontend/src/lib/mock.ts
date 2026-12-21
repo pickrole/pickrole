@@ -23,7 +23,7 @@ let config: Config = {
       pip: false,
     },
   },
-  ecr: { enabled: false, registries: [], tools: { docker: true, podman: false, helm: false }, inProduction: false },
+  ecr: { enabled: false, regions: [], registries: [], tools: { docker: true, podman: false, helm: false }, inProduction: false },
   proxy: { mode: 'system', url: '', noProxy: '' },
   preferences: { profileMode: 'default', profileFormat: '{account}.{role}', alsoDefault: false, autoRenew: true, checkUpdates: true, theme: 'dark', language: 'system', prodPattern: '' },
 }

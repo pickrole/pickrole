@@ -87,16 +87,16 @@ Find the version and the package for your distribution on the [releases page](ht
    curl -LO "https://github.com/pickrole/pickrole/releases/download/<version>/<file>"
    ```
 
-   For example, for `v0.2.0-beta.15` on RHEL:
+   For example, for `v0.2.0-beta.16` on RHEL:
 
    ```bash
-   curl -LO "https://github.com/pickrole/pickrole/releases/download/v0.2.0-beta.15/pickrole_0.2.0-beta.15_el8_x86_64.rpm"
+   curl -LO "https://github.com/pickrole/pickrole/releases/download/v0.2.0-beta.16/pickrole_0.2.0-beta.16_el8_x86_64.rpm"
    ```
 
 2. Download `SHA256SUMS` from the same release:
 
    ```bash
-   curl -LO "https://github.com/pickrole/pickrole/releases/download/v0.2.0-beta.15/SHA256SUMS"
+   curl -LO "https://github.com/pickrole/pickrole/releases/download/v0.2.0-beta.16/SHA256SUMS"
    ```
 
 3. Check that the file wasn't corrupted or tampered with. `SHA256SUMS` lists a fingerprint for every file in the
@@ -113,7 +113,7 @@ Find the version and the package for your distribution on the [releases page](ht
 4. Install it:
 
    ```bash
-   sudo dnf install ./pickrole_0.2.0-beta.15_el8_x86_64.rpm
+   sudo dnf install ./pickrole_0.2.0-beta.16_el8_x86_64.rpm
    ```
 
    Use `apt install` instead of `dnf install` for a `.deb`.
@@ -223,18 +223,22 @@ card then shows “✓ ECR until …” next to the CodeArtifact line. A role wi
 daemon that is down only shows a warning; loading the role always works.
 
 The ECR login is skipped for accounts that look like production unless **Also in production accounts** is on.
-Registries beyond the role's own account (in the SSO region) are set only in the config file:
+
+**ECR regions** lists the regions of the role's own account to log in to (one registry per region), for when your
+registries live in a different region than SSO. Empty means the SSO region. Registries beyond the role's own
+account are set only in the config file:
 
 ```json
 "ecr": {
   "enabled": true,
+  "regions": ["us-east-1"],
   "registries": [{ "accountId": "123456789012", "region": "us-east-1" }],
   "tools": { "docker": true, "podman": false, "helm": false },
   "inProduction": false
 }
 ```
 
-See [ADR 0029](docs/adr/0029-ecr-login.md) for how it works.
+See [ADR 0029](docs/adr/0029-ecr-login.md) and [ADR 0030](docs/adr/0030-ecr-regions.md) for how it works.
 
 ## Documentation
 

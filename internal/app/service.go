@@ -661,11 +661,12 @@ func (s *Service) loadProfile(accountID, role string, used bool) (LoadResult, er
 // ecrLoginTimeout bounds the whole ECR step of a profile load.
 const ecrLoginTimeout = 90 * time.Second
 
-// loginECR gets a token for the role's own account (in the SSO region) and
-// for every extra configured registry, and logs each enabled tool in. It
-// fills res.Active and res.Warnings and returns the own-account access to
-// record: true when the own-account token was obtained, false on
-// ecr.no_access, nil otherwise. Failures never fail the load.
+// loginECR gets a token for the role's own account (in each configured own
+// region, or the SSO region when none is configured) and for every extra
+// configured registry, and logs each enabled tool in. It fills res.Active
+// and res.Warnings and returns the own-account access to record: true when
+// any own-account region got a token, false only when every own-account
+// region answered ecr.no_access, nil otherwise. Failures never fail the load.
 func (s *Service) loginECR(ctx context.Context, ecfg config.ECR, ownRegion, accountID, role string, creds awsfiles.Credentials, res *LoadResult) *bool {
 	if ctx == nil {
 		ctx = context.Background()
@@ -673,8 +674,20 @@ func (s *Service) loginECR(ctx context.Context, ecfg config.ECR, ownRegion, acco
 	ctx, cancel := context.WithTimeout(ctx, ecrLoginTimeout)
 	defer cancel()
 
-	registries := []config.ECRRegistry{{AccountID: accountID, Region: ownRegion}}
-	seen := map[string]bool{accountID + "/" + ownRegion: true}
+	ownRegions := config.NormalizeECRRegions(ecfg.Regions)
+	if len(ownRegions) == 0 {
+		ownRegions = []string{ownRegion}
+	}
+	registries := []config.ECRRegistry{}
+	seen := map[string]bool{}
+	for _, region := range ownRegions {
+		k := accountID + "/" + region
+		if !seen[k] {
+			seen[k] = true
+			registries = append(registries, config.ECRRegistry{AccountID: accountID, Region: region})
+		}
+	}
+	ownCount := len(registries)
 	for _, r := range ecfg.Registries {
 		k := r.AccountID + "/" + r.Region
 		if !seen[k] {
@@ -701,19 +714,19 @@ func (s *Service) loginECR(ctx context.Context, ecfg config.ECR, ownRegion, acco
 			res.Warnings = append(res.Warnings, err.Error())
 		}
 	}
+	ownToken := false
+	ownNoAccess := 0
 	for i, reg := range registries {
 		tok, err := ecr.GetToken(ctx, creds, reg.Region, reg.AccountID)
 		if err != nil {
 			note(err)
-			if i == 0 && ecr.Code(err) == ecr.CodeNoAccess {
-				no := false
-				access = &no
+			if i < ownCount && ecr.Code(err) == ecr.CodeNoAccess {
+				ownNoAccess++
 			}
 			continue
 		}
-		if i == 0 {
-			yes := true
-			access = &yes
+		if i < ownCount {
+			ownToken = true
 		}
 		loggedIn := false
 		for _, tool := range tools {
@@ -730,6 +743,13 @@ func (s *Service) loginECR(ctx context.Context, ecfg config.ECR, ownRegion, acco
 				res.Active.ECRExpiresAt = tok.ExpiresAt
 			}
 		}
+	}
+	if ownToken {
+		yes := true
+		access = &yes
+	} else if ownNoAccess == ownCount {
+		no := false
+		access = &no
 	}
 	res.Active.ECRError = firstErr
 	return access

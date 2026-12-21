@@ -1,6 +1,6 @@
 # 0029. Automatic ECR login when a role is loaded
 
-- Status: accepted
+- Status: accepted, superseded in part by [0030](0030-ecr-regions.md)
 - Date: 2026-09-29
 
 ## Context

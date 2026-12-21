@@ -115,10 +115,21 @@ func TestDecodeKeepsDefaults(t *testing.T) {
 	if cfg.Preferences.ProfileMode != ProfileDefault {
 		t.Errorf("profile mode = %q", cfg.Preferences.ProfileMode)
 	}
-	// A config without "ecr" keeps the ECR defaults: off, Docker only.
+	// A config without "ecr" keeps the ECR defaults: off, Docker only, and
+	// no own-account regions (the SSO region is used).
 	if cfg.ECR.Enabled || !cfg.ECR.Tools.Docker || cfg.ECR.Tools.Podman || cfg.ECR.Tools.Helm ||
+		cfg.ECR.Regions == nil || len(cfg.ECR.Regions) != 0 ||
 		cfg.ECR.Registries == nil || len(cfg.ECR.Registries) != 0 || cfg.ECR.InProduction {
 		t.Errorf("ecr defaults lost: %+v", cfg.ECR)
+	}
+	// ECR regions are trimmed, lowercased, emptied of blanks and deduped.
+	cfg, err = Decode([]byte(`{"sso":{"startUrl":"https://x.awsapps.com/start","region":"sa-east-1"},` +
+		`"ecr":{"regions":[" US-East-1 ","","sa-east-1","us-east-1"]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"us-east-1", "sa-east-1"}; !slices.Equal(cfg.ECR.Regions, want) {
+		t.Errorf("regions = %v, want %v", cfg.ECR.Regions, want)
 	}
 }
 
@@ -140,6 +151,16 @@ func TestValidateECR(t *testing.T) {
 	c.ECR.Registries = []ECRRegistry{{AccountID: "123456789012", Region: "nowhere"}}
 	if c.Validate() == nil {
 		t.Error("invalid ECR region should be rejected")
+	}
+
+	c = validConfig()
+	c.ECR.Regions = []string{"us-east-1", "eu-west-1"}
+	if err := c.Validate(); err != nil {
+		t.Errorf("expected valid ECR regions, got %v", err)
+	}
+	c.ECR.Regions = []string{"nowhere"}
+	if c.Validate() == nil {
+		t.Error("invalid own-account ECR region should be rejected")
 	}
 
 	c = validConfig()
