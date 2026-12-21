@@ -165,6 +165,8 @@ export const ptBR: Messages = {
   'settings.useECR': 'Entrar no ECR',
   'settings.ecrIntro': 'Ao carregar um perfil, o PickRole também entra com Docker (e, se você marcar, Podman e Helm) nos registros ECR daquela conta.',
   'settings.ecrTools': 'Ferramentas para entrar',
+  'settings.ecrRegions': 'Regiões do ECR',
+  'settings.ecrRegionsHint': 'Regiões da conta da role. Vazio: a região do SSO ({region}).',
   'settings.ecrInProduction': 'Também em contas de produção',
   'settings.ecrInProductionNote': 'Sem esta opção, o login no ECR é pulado nas contas que parecem de produção.',
   'settings.ecrRegistriesNote': 'Registros extras (ecr.registries) só podem ser definidos no arquivo de configuração.',

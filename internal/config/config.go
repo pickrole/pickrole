@@ -82,9 +82,11 @@ type ECRTools struct {
 
 // ECR controls the automatic login of Docker, Podman and Helm to ECR when a
 // role is loaded (docs/adr/0029). Registries holds extra registries only;
-// empty means the role's own account.
+// empty means the role's own account. Regions lists the regions of the
+// role's own account to log in to; empty means the SSO region (0030).
 type ECR struct {
 	Enabled      bool          `json:"enabled"`
+	Regions      []string      `json:"regions"`
 	Registries   []ECRRegistry `json:"registries"`
 	Tools        ECRTools      `json:"tools"`
 	InProduction bool          `json:"inProduction"`
@@ -147,6 +149,7 @@ func Default() Config {
 		},
 		ECR: ECR{
 			Enabled:    false,
+			Regions:    []string{},
 			Registries: []ECRRegistry{},
 			Tools:      ECRTools{Docker: true},
 		},
@@ -272,6 +275,7 @@ func (c *Config) fillDefaults() {
 	if c.CodeArtifact.Tools.Maven.SettingsPath == "" {
 		c.CodeArtifact.Tools.Maven.SettingsPath = d.CodeArtifact.Tools.Maven.SettingsPath
 	}
+	c.ECR.Regions = NormalizeECRRegions(c.ECR.Regions)
 	if c.ECR.Registries == nil {
 		c.ECR.Registries = []ECRRegistry{}
 	}
@@ -283,6 +287,19 @@ func (c *Config) fillDefaults() {
 	c.CodeArtifact.Domain = strings.TrimSpace(c.CodeArtifact.Domain)
 	c.CodeArtifact.DomainOwner = strings.TrimSpace(c.CodeArtifact.DomainOwner)
 	c.CodeArtifact.Tools.Maven.SettingsPath = strings.TrimSpace(c.CodeArtifact.Tools.Maven.SettingsPath)
+}
+
+// NormalizeECRRegions trims and lowercases the regions, drops empty ones
+// and repeats, keeping the order. The result is never nil.
+func NormalizeECRRegions(regions []string) []string {
+	out := []string{}
+	for _, region := range regions {
+		region = strings.ToLower(strings.TrimSpace(region))
+		if region != "" && !slices.Contains(out, region) {
+			out = append(out, region)
+		}
+	}
+	return out
 }
 
 // CleanServerIDs trims the ids and drops empty ones and repeats, keeping the
@@ -373,9 +390,15 @@ func (c Config) Validate() error {
 	return nil
 }
 
-// Validate checks the ECR settings: every extra registry needs a 12-digit
-// account id and a region, and an enabled login needs at least one tool.
+// Validate checks the ECR settings: every own-account and extra-registry
+// region must look like an AWS region, every extra registry needs a 12-digit
+// account id, and an enabled login needs at least one tool.
 func (e ECR) Validate() error {
+	for _, region := range e.Regions {
+		if !ecrRegionRe.MatchString(region) {
+			return i18n.New("config.ecr_region", region)
+		}
+	}
 	for _, r := range e.Registries {
 		if !accountIDRe.MatchString(r.AccountID) {
 			return i18n.New("config.ecr_account", r.AccountID)

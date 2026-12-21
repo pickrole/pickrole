@@ -34,4 +34,5 @@ decision changes, a new ADR supersedes it ([0001](0001-record-architecture-decis
 | [0026](0026-updates-with-pbrun.md) | Updates on machines that elevate through pbrun | accepted, amended by 0028 |
 | [0027](0027-release-feed-fallback.md) | The release feed when the GitHub API refuses | accepted |
 | [0028](0028-install-in-a-terminal-and-restart.md) | Install in a terminal PickRole opens, and restart after it | accepted |
-| [0029](0029-ecr-login.md) | Automatic ECR login when a role is loaded | accepted |
+| [0029](0029-ecr-login.md) | Automatic ECR login when a role is loaded | accepted, superseded in part by 0030 |
+| [0030](0030-ecr-regions.md) | ECR regions of the role's own account | accepted |

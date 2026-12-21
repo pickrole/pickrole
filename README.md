@@ -223,18 +223,22 @@ card then shows “✓ ECR until …” next to the CodeArtifact line. A role wi
 daemon that is down only shows a warning; loading the role always works.
 
 The ECR login is skipped for accounts that look like production unless **Also in production accounts** is on.
-Registries beyond the role's own account (in the SSO region) are set only in the config file:
+
+**ECR regions** lists the regions of the role's own account to log in to (one registry per region), for when your
+registries live in a different region than SSO. Empty means the SSO region. Registries beyond the role's own
+account are set only in the config file:
 
 ```json
 "ecr": {
   "enabled": true,
+  "regions": ["us-east-1"],
   "registries": [{ "accountId": "123456789012", "region": "us-east-1" }],
   "tools": { "docker": true, "podman": false, "helm": false },
   "inProduction": false
 }
 ```
 
-See [ADR 0029](docs/adr/0029-ecr-login.md) for how it works.
+See [ADR 0029](docs/adr/0029-ecr-login.md) and [ADR 0030](docs/adr/0030-ecr-regions.md) for how it works.
 
 ## Documentation
 

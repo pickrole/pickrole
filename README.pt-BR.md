@@ -47,11 +47,14 @@ Prefere baixar, conferir e instalar pelo terminal, ou pedir isso a um assistente
 Em **Configurações → ECR → Entrar no ECR** (desligado por padrão), carregar um perfil também entra com Docker nos
 registros ECR da conta — Podman e Helm também, se você marcar. A senha vai só pela entrada padrão da ferramenta:
 o PickRole nunca a grava, e o seu `credsStore` continua valendo. Contas que parecem de produção são puladas, salvo
-a opção **Também em contas de produção**. Registros além da conta do perfil vão só no arquivo de configuração:
+a opção **Também em contas de produção**. **Regiões do ECR** lista as regiões da conta do perfil onde entrar (um
+registro por região), para quando os registros ficam em outra região que não a do SSO; vazio usa a região do SSO.
+Registros além da conta do perfil vão só no arquivo de configuração:
 
 ```json
 "ecr": {
   "enabled": true,
+  "regions": ["us-east-1"],
   "registries": [{ "accountId": "123456789012", "region": "us-east-1" }],
   "tools": { "docker": true, "podman": false, "helm": false },
   "inProduction": false

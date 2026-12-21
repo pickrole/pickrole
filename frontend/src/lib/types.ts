@@ -76,6 +76,8 @@ export interface ECRTools {
 
 export interface ECR {
   enabled: boolean
+  /** Regions of the role's own account; empty = the SSO region. */
+  regions: string[]
   /** Extra registries only; empty = the role's own account. File-only setting. */
   registries: ECRRegistry[]
   tools: ECRTools

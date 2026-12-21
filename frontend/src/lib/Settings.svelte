@@ -116,6 +116,17 @@
     cfg.codeArtifact.tools.maven.serverIds = ids
   }
 
+  // The own-account ECR regions are edited as one comma-separated field,
+  // like the Maven server ids above.
+  function setECRRegions(text: string) {
+    const regions: string[] = []
+    for (const region of text.split(/[\s,]+/)) {
+      const r = region.toLowerCase()
+      if (r && !regions.includes(r)) regions.push(r)
+    }
+    cfg.ecr.regions = regions
+  }
+
   async function detectMaven() {
     detectingMaven = true
     mavenNotes = []
@@ -382,6 +393,17 @@
             Helm
           </label>
         </fieldset>
+        <div class="flex flex-col gap-1.5">
+          <label for="ecr-regions" class={label}>{t('settings.ecrRegions')}</label>
+          <input
+            id="ecr-regions"
+            class="{input} bg-bg"
+            value={cfg.ecr.regions.join(', ')}
+            placeholder="us-east-1, sa-east-1"
+            onchange={(e) => setECRRegions(e.currentTarget.value)}
+          />
+          <span class="text-xs text-faint">{t('settings.ecrRegionsHint', { region: cfg.sso.region })}</span>
+        </div>
         <div class="flex items-center gap-4">
           <div class="flex grow flex-col gap-[3px]">
             <span class="text-sm">{t('settings.ecrInProduction')}</span>

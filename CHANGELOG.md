@@ -5,6 +5,11 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **ECR regions**: the regions of the role's own account to log in to (`ecr.regions`, Settings → ECR), for when the
+  registries live in a different region than SSO. Empty keeps the SSO region.
+
 ## [0.2.0-beta.15] - 2026-12-21
 
 ### Added

@@ -23,6 +23,7 @@
   },
   "ecr": {
     "enabled": false,
+    "regions": ["us-east-1"],
     "registries": [
       { "accountId": "123456789012", "region": "us-east-1" }
     ],

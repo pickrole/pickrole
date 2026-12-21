@@ -305,6 +305,40 @@ func TestECRLogsInToEachAccountsOwnHost(t *testing.T) {
 	}
 }
 
+func TestECRLogsInToOwnAccountRegions(t *testing.T) {
+	record := installFakeTool(t, "ok", "docker")
+	svc, _ := setupECR(t, fakeaws.Options{}, func(c *config.Config) {
+		c.SSO.Region = "sa-east-1"
+		c.ECR.Regions = []string{"us-east-1", "eu-west-1"}
+	})
+
+	res, err := svc.LoadProfile("111111111111", "Developer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Active.ECR {
+		t.Errorf("Active.ECR = false, warnings %v", res.Warnings)
+	}
+	if !svc.Overview().ECRAccess["111111111111/Developer"] {
+		t.Errorf("ecrAccess = %v", svc.Overview().ECRAccess)
+	}
+	recs := fakeToolRecords(t, record)
+	if len(recs) != 2 {
+		t.Fatalf("tool runs = %d, want 2: %v", len(recs), recs)
+	}
+	for i, region := range []string{"us-east-1", "eu-west-1"} {
+		host := "111111111111.dkr.ecr." + region + ".amazonaws.com"
+		if got := recs[i].Argv[len(recs[i].Argv)-1]; got != host {
+			t.Errorf("run %d host = %q, want %q", i, got, host)
+		}
+		for _, rec := range recs {
+			if strings.Contains(strings.Join(rec.Argv, " "), ".dkr.ecr.sa-east-1.") {
+				t.Errorf("must not log in to the SSO region when regions are set: %v", rec.Argv)
+			}
+		}
+	}
+}
+
 func TestECRRenewalDueOnECRExpiry(t *testing.T) {
 	expiry := time.Now().Add(5 * time.Minute).Truncate(time.Second)
 	record := installFakeTool(t, "ok", "docker")
