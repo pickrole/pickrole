@@ -16,6 +16,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ### Security
 
+- Built with Go 1.27.5 and `golang.org/x/net` 0.64.0, which fix GO-2026-7049, GO-2026-7051 and GO-2026-7052 in
+  the HTTP client.
 - `state.json` now has a closed schema: a file with unknown keys is set aside as `state.json.rejected` instead of
   being read.
 

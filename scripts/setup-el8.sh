@@ -2,12 +2,12 @@
 # Installs the build dependencies in an AlmaLinux/Rocky 8 container.
 set -euo pipefail
 
-GO_VERSION="${GO_VERSION:-1.27.1}"
+GO_VERSION="${GO_VERSION:-1.27.5}"
 # Official checksum from https://go.dev/dl/ for the default version. Pinned
 # here, not fetched at build time, so a tampered download cannot also supply
 # a matching checksum. Pass GO_SHA256 together with any other GO_VERSION.
-if [[ "${GO_VERSION}" == "1.27.1" ]]; then
-  GO_SHA256="${GO_SHA256:-63d339f0da5ab53635a56f2490a7984dfe12dfcff22ad749f63edaf590168445}"
+if [[ "${GO_VERSION}" == "1.27.5" ]]; then
+  GO_SHA256="${GO_SHA256:-174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91}"
 fi
 : "${GO_SHA256:?set GO_SHA256 for GO_VERSION=${GO_VERSION}}"
 
