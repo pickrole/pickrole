@@ -129,7 +129,9 @@ jobs:
         run: |
           if [ -n "$GUARD_PATTERNS" ]; then
             patterns_file="$(mktemp)"
+            trap 'rm -f "${patterns_file:-}"' EXIT
             printf '%s\n' "$GUARD_PATTERNS" > "$patterns_file"
+            unset GUARD_PATTERNS
             export PICKROLE_GUARD_PATTERNS_FILE="$patterns_file"
           fi
           bash scripts/check-public.sh
@@ -147,4 +149,14 @@ jobs:
             "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           printf '%s  %s\n' "$GITLEAKS_SHA256" "$tmpdir/gitleaks.tar.gz" | sha256sum -c -
           tar -xzf "$tmpdir/gitleaks.tar.gz" -C "$tmpdir"
-          "$tmpdir/gitleaks" git --redact --no-banner -v .
+          if "$tmpdir/gitleaks" git --redact --no-banner --log-opts="--all" \
+              --report-format json --report-path "$tmpdir/report.json" .; then
+            exit 0
+          fi
+          # Print only RuleID, File, StartLine and the short commit per
+          # finding, never Line, Match, Secret or Message.
+          if [ -f "$tmpdir/report.json" ]; then
+            jq -r '.[] | [.RuleID, .File, (.StartLine | tostring), (.Commit[0:7])] | @tsv' \
+              "$tmpdir/report.json" || true
+          fi
+          exit 1

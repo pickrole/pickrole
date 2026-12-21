@@ -1,6 +1,7 @@
 package ecr
 
 import (
+	"context"
 	"encoding/base64"
 	"strings"
 	"testing"
@@ -17,6 +18,11 @@ func TestDecodePassword(t *testing.T) {
 		base64.StdEncoding.EncodeToString([]byte("bob:s3cr3t")),
 		base64.StdEncoding.EncodeToString([]byte("AWS:")),
 		base64.StdEncoding.EncodeToString([]byte("no-colon")),
+		base64.StdEncoding.EncodeToString([]byte("AWS:bad\nvalue")),
+		base64.StdEncoding.EncodeToString([]byte("AWS:bad\rvalue")),
+		base64.StdEncoding.EncodeToString([]byte("AWS:bad\tvalue")),
+		base64.StdEncoding.EncodeToString([]byte("AWS:bad\x7fvalue")),
+		base64.StdEncoding.EncodeToString([]byte("AWS:bad\x00value")),
 	}
 	for _, in := range bad {
 		if _, err := decodePassword(in); Code(err) != CodeTokenFailed {
@@ -28,12 +34,12 @@ func TestDecodePassword(t *testing.T) {
 func TestValidateEndpoint(t *testing.T) {
 	id := "123456789012"
 	ok := "https://" + id + ".dkr.ecr.us-east-1.amazonaws.com"
-	host, err := validateEndpoint(ok, id)
+	host, err := validateEndpoint(ok, id, "us-east-1")
 	if err != nil || host != id+".dkr.ecr.us-east-1.amazonaws.com" {
 		t.Errorf("validateEndpoint(ok) = %q, %v", host, err)
 	}
 	cn := "https://" + id + ".dkr.ecr.cn-north-1.amazonaws.com.cn"
-	if _, err := validateEndpoint(cn, id); err != nil {
+	if _, err := validateEndpoint(cn, id, "cn-north-1"); err != nil {
 		t.Errorf("validateEndpoint(cn) = %v", err)
 	}
 	bad := map[string]string{
@@ -43,10 +49,33 @@ func TestValidateEndpoint(t *testing.T) {
 		"not ecr":       "https://" + id + ".dkr.ecr.us-east-1.example.com",
 		"userinfo":      "https://user@" + id + ".dkr.ecr.us-east-1.amazonaws.com",
 		"garbage":       "://noscheme",
+		"loose region":  "https://" + id + ".dkr.ecr.us-east1.amazonaws.com",
 	}
 	for name, in := range bad {
-		if _, err := validateEndpoint(in, id); Code(err) != CodeBadEndpoint {
+		if _, err := validateEndpoint(in, id, "us-east-1"); Code(err) != CodeBadEndpoint {
 			t.Errorf("%s: err = %v, want %s", name, err, CodeBadEndpoint)
+		}
+	}
+	// The host's region label must equal the requested region.
+	if _, err := validateEndpoint(ok, id, "eu-west-1"); Code(err) != CodeBadEndpoint {
+		t.Errorf("wrong region: err = %v, want %s", err, CodeBadEndpoint)
+	}
+}
+
+func TestLoginRejectsBadRegistry(t *testing.T) {
+	for _, registry := range []string{
+		"",
+		"--password-stdin",
+		"-evil.example.com",
+		"example.com",
+		"https://123456789012.dkr.ecr.us-east-1.amazonaws.com",
+		"123456789012.dkr.ecr.us-east-1.amazonaws.com/path",
+		"12345678901.dkr.ecr.us-east-1.amazonaws.com",
+		"123456789012.dkr.ecr.us-east1.amazonaws.com",
+	} {
+		err := Login(context.Background(), ToolDocker, registry, "s3cr3t-value")
+		if Code(err) != CodeBadEndpoint {
+			t.Errorf("Login(registry=%q): err = %v, want %s", registry, err, CodeBadEndpoint)
 		}
 	}
 }

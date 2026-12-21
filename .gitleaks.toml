@@ -8,6 +8,9 @@ useDefault = true
 
 [allowlist]
 description = "Fictional fixture values already public in tests"
+condition = "AND"
 # Fake base64 session token used as a valid-token example in
 # internal/awsfiles/credentials_test.go (TestUpsertProfileRejectsInjectedValues).
+# condition = "AND" requires both the regex and the path to match.
 regexes = ['''IQoJb3JpZ2luX2VjE\+/abc==''']
+paths = ['''^internal/awsfiles/credentials_test\.go$''']

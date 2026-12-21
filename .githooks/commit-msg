@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Commit-msg guard for this public repository. Enable with:
+#   git config core.hooksPath .githooks
+# Runs scripts/check-public.sh --staged --message-file on the commit
+# message being submitted ($1).
+
+set -u
+
+ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+cd "$ROOT" || exit 0
+
+bash scripts/check-public.sh --staged --message-file "$1"

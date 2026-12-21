@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -96,20 +98,31 @@ func Login(ctx context.Context, tool, registry, password string) error {
 	default:
 		return i18n.New(CodeLoginFailed)
 	}
-	if _, err := exec.LookPath(tool); err != nil {
+	if !registryHostRe.MatchString(registry) {
+		return i18n.New(CodeBadEndpoint)
+	}
+	bin, err := exec.LookPath(tool)
+	if err != nil {
 		return i18n.New(unavailableCode(tool))
+	}
+	if runtime.GOOS == "windows" {
+		// A .bat/.cmd would run through cmd.exe; treat it as unavailable.
+		switch strings.ToLower(filepath.Ext(bin)) {
+		case ".bat", ".cmd":
+			return i18n.New(unavailableCode(tool))
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, LoginTimeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, tool, loginArgs(tool, registry)...)
+	cmd := exec.CommandContext(ctx, bin, loginArgs(tool, registry)...)
 	cmd.Stdin = strings.NewReader(password)
 	var out limitedBuffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out
 	hideWindow(cmd)
 
-	err := cmd.Run()
+	err = cmd.Run()
 	if err == nil {
 		return nil
 	}

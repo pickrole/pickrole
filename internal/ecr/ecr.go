@@ -84,6 +84,9 @@ func GetToken(ctx context.Context, creds awsfiles.Credentials, region, registryI
 		if errors.As(err, &apiErr) && apiErr.ErrorCode() == "AccessDeniedException" {
 			return Token{}, ErrNoAccess
 		}
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return Token{}, i18n.New(CodeTimeout)
+		}
 		return Token{}, i18n.New(CodeTokenFailed)
 	}
 	if len(out.AuthorizationData) == 0 {
@@ -94,7 +97,7 @@ func GetToken(ctx context.Context, creds awsfiles.Credentials, region, registryI
 	if err != nil {
 		return Token{}, err
 	}
-	host, err := validateEndpoint(aws.ToString(data.ProxyEndpoint), registryID)
+	host, err := validateEndpoint(aws.ToString(data.ProxyEndpoint), registryID, region)
 	if err != nil {
 		return Token{}, err
 	}
@@ -116,22 +119,27 @@ func decodePassword(encoded string) (string, error) {
 	if !ok || user != "AWS" || pass == "" {
 		return "", i18n.New(CodeTokenFailed)
 	}
+	for i := 0; i < len(pass); i++ {
+		if pass[i] < 0x20 || pass[i] == 0x7f {
+			return "", i18n.New(CodeTokenFailed)
+		}
+	}
 	return pass, nil
 }
 
-var registryHostRe = regexp.MustCompile(`^([0-9]{12})\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com(\.cn)?$`)
+var registryHostRe = regexp.MustCompile(`^([0-9]{12})\.dkr\.ecr\.([a-z]{2}(?:-[a-z]+)+-[0-9]+)\.amazonaws\.com(\.cn)?$`)
 
 // validateEndpoint checks the proxyEndpoint from the response and returns
 // its host. The host is taken from the response only, and must be an
-// https ECR host of registryID itself.
-func validateEndpoint(endpoint, registryID string) (string, error) {
+// https ECR host of registryID in region itself.
+func validateEndpoint(endpoint, registryID, region string) (string, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Scheme != "https" || u.User != nil || u.Host == "" ||
 		(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
 		return "", i18n.New(CodeBadEndpoint)
 	}
 	m := registryHostRe.FindStringSubmatch(u.Host)
-	if m == nil || m[1] != registryID {
+	if m == nil || m[1] != registryID || m[2] != region {
 		return "", i18n.New(CodeBadEndpoint)
 	}
 	return u.Host, nil

@@ -55,6 +55,11 @@ func runFakeTool() int {
 	case "fail":
 		fmt.Fprintln(os.Stderr, "denied: requested access to the resource is denied")
 		return 1
+	case "echo-stdin":
+		// Echoes the password it got on stdin back to stderr and fails:
+		// the canary must still appear nowhere.
+		fmt.Fprint(os.Stderr, string(data))
+		return 1
 	default:
 		fmt.Println("Login Succeeded")
 		return 0
@@ -323,75 +328,93 @@ func TestECRRenewalDueOnECRExpiry(t *testing.T) {
 }
 
 func TestECRCanaryNotLeaked(t *testing.T) {
-	record := installFakeTool(t, "ok", "docker")
-	rnd := make([]byte, 16)
-	if _, err := rand.Read(rnd); err != nil {
-		t.Fatal(err)
-	}
-	canary := "pickrole-canary-" + hex.EncodeToString(rnd)
-	svc, _ := setupECR(t, fakeaws.Options{ECRPassword: canary}, nil)
-
-	// Capture this process's stdout/stderr during the flow.
-	capture, err := os.Create(filepath.Join(t.TempDir(), "captured.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	oldOut, oldErr := os.Stdout, os.Stderr
-	os.Stdout, os.Stderr = capture, capture
-	res, loadErr := svc.LoadProfile("111111111111", "Developer")
-	os.Stdout, os.Stderr = oldOut, oldErr
-	if err := capture.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if loadErr != nil {
-		t.Fatal(loadErr)
-	}
-	if !res.Active.ECR {
-		t.Fatalf("expected ECR login, warnings %v", res.Warnings)
-	}
-
-	b64Canary := base64.StdEncoding.EncodeToString([]byte(canary))
-	b64Token := base64.StdEncoding.EncodeToString([]byte("AWS:" + canary))
-	assertClean := func(where, text string) {
-		t.Helper()
-		for _, secret := range []string{canary, b64Canary, b64Token} {
-			if strings.Contains(text, secret) {
-				t.Errorf("secret leaked into %s", where)
+	for _, tc := range []struct {
+		name    string
+		mode    string
+		wantECR bool
+	}{
+		{"ok", "ok", true},
+		{"tool echoes stdin to stderr and fails", "echo-stdin", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			record := installFakeTool(t, tc.mode, "docker")
+			rnd := make([]byte, 16)
+			if _, err := rand.Read(rnd); err != nil {
+				t.Fatal(err)
 			}
-		}
-	}
+			canary := "pickrole-canary-" + hex.EncodeToString(rnd)
+			svc, _ := setupECR(t, fakeaws.Options{ECRPassword: canary}, nil)
 
-	// Files under the config and cache dirs.
-	for _, base := range []string{configDir(t), cacheDirOf(t)} {
-		_ = filepath.Walk(base, func(path string, info os.FileInfo, err error) error {
-			if err != nil || info.IsDir() {
-				return nil
+			// Capture this process's stdout/stderr during the flow.
+			capture, err := os.Create(filepath.Join(t.TempDir(), "captured.txt"))
+			if err != nil {
+				t.Fatal(err)
 			}
-			data, rerr := os.ReadFile(path)
-			if rerr != nil {
-				return nil
+			oldOut, oldErr := os.Stdout, os.Stderr
+			os.Stdout, os.Stderr = capture, capture
+			res, loadErr := svc.LoadProfile("111111111111", "Developer")
+			os.Stdout, os.Stderr = oldOut, oldErr
+			if err := capture.Close(); err != nil {
+				t.Fatal(err)
 			}
-			assertClean(path, string(data))
-			return nil
+			if loadErr != nil {
+				t.Fatal(loadErr)
+			}
+			if tc.wantECR {
+				if !res.Active.ECR {
+					t.Fatalf("expected ECR login, warnings %v", res.Warnings)
+				}
+			} else {
+				if res.Active.ECR || res.Active.ECRError != "ecr.login_failed" {
+					t.Fatalf("expected a failed ECR login, got ecr=%v error %q warnings %v",
+						res.Active.ECR, res.Active.ECRError, res.Warnings)
+				}
+			}
+
+			b64Canary := base64.StdEncoding.EncodeToString([]byte(canary))
+			b64Token := base64.StdEncoding.EncodeToString([]byte("AWS:" + canary))
+			assertClean := func(where, text string) {
+				t.Helper()
+				for _, secret := range []string{canary, b64Canary, b64Token} {
+					if strings.Contains(text, secret) {
+						t.Errorf("secret leaked into %s", where)
+					}
+				}
+			}
+
+			// Files under the config and cache dirs.
+			for _, base := range []string{configDir(t), cacheDirOf(t)} {
+				_ = filepath.Walk(base, func(path string, info os.FileInfo, err error) error {
+					if err != nil || info.IsDir() {
+						return nil
+					}
+					data, rerr := os.ReadFile(path)
+					if rerr != nil {
+						return nil
+					}
+					assertClean(path, string(data))
+					return nil
+				})
+			}
+			captured, _ := os.ReadFile(capture.Name())
+			assertClean("captured stdout/stderr", string(captured))
+
+			recData, _ := os.ReadFile(record)
+			assertClean("tool record", string(recData))
+			// Only the stdin sha may match the password: check it does, so the
+			// flow really used this password.
+			recs := fakeToolRecords(t, record)
+			if len(recs) != 1 || recs[0].StdinSha256 != sha256Hex(canary) {
+				t.Errorf("expected one tool run with the canary on stdin: %+v", recs)
+			}
+
+			resJSON, _ := json.Marshal(res)
+			assertClean("LoadResult JSON", string(resJSON))
+			ovJSON, _ := json.Marshal(svc.Overview())
+			assertClean("Overview JSON", string(ovJSON))
+			assertClean("warnings", strings.Join(res.Warnings, "\n"))
 		})
 	}
-	captured, _ := os.ReadFile(capture.Name())
-	assertClean("captured stdout/stderr", string(captured))
-
-	recData, _ := os.ReadFile(record)
-	assertClean("tool record", string(recData))
-	// Only the stdin sha may match the password: check it does, so the
-	// flow really used this password.
-	recs := fakeToolRecords(t, record)
-	if len(recs) != 1 || recs[0].StdinSha256 != sha256Hex(canary) {
-		t.Errorf("expected one tool run with the canary on stdin: %+v", recs)
-	}
-
-	resJSON, _ := json.Marshal(res)
-	assertClean("LoadResult JSON", string(resJSON))
-	ovJSON, _ := json.Marshal(svc.Overview())
-	assertClean("Overview JSON", string(ovJSON))
-	assertClean("warnings", strings.Join(res.Warnings, "\n"))
 }
 
 func configDir(t *testing.T) string {
